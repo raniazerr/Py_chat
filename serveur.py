@@ -14,6 +14,7 @@ MENU = "1 : écrire un message   2 : voir la conversation >"
 # que deux threads la modifient en même temps.
 conversation = []
 verrou = threading.Lock()
+connectes = set()
 
 
 def charger_conversation():
@@ -61,9 +62,14 @@ def demander_pseudo(conn, lignes):
         if reponse is None:
             return None
         pseudo = reponse.strip()
-        if pseudo:
-            return pseudo
-        envoyer(conn, "Pseudo invalide.", INVITE_PSEUDO)
+        if not pseudo:
+            envoyer(conn, "Pseudo invalide.", INVITE_PSEUDO)
+            continue
+        with verrou:
+            if pseudo not in connectes:
+                connectes.add(pseudo)
+                return pseudo
+        envoyer(conn, "Pseudo déjà utilisé.", INVITE_PSEUDO)
 
 
 def envoyer_conversation(conn):
@@ -108,9 +114,11 @@ def gerer_client(conn, adresse):
                 else:
                     envoyer(conn, "Choix invalide.", MENU)
     except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
-        pass  # le client a coupé brutalement (Ctrl+C) : on traite comme un départ
+        pass  # le client a coupé brutalement : on traite comme un départ
     finally:
         if pseudo is not None:
+            with verrou:
+                connectes.discard(pseudo)
             ajouter(f"*** {pseudo} s'est déconnecté(e)")
 
 
@@ -118,7 +126,7 @@ def main():
     conversation.extend(charger_conversation())
     print(f"{len(conversation)} ligne(s) rechargée(s) depuis {BASE}")
     serveur = socket.create_server((HOTE, PORT))
-    serveur.settimeout(1)  # accept() rend la main chaque seconde : Ctrl+C marche aussi sous Windows
+    serveur.settimeout(1)  # accept() rend la main chaque seconde 
     print(f"Serveur en écoute sur {HOTE}:{PORT}")
     try:
         while True:
@@ -126,7 +134,7 @@ def main():
                 conn, adresse = serveur.accept()
             except TimeoutError:
                 continue
-            conn.settimeout(None)  # le socket du client, lui, attend sans limite
+            conn.settimeout(None)  # le socket du client attend sans limite
             threading.Thread(target=gerer_client, args=(conn, adresse), daemon=True).start()
     except KeyboardInterrupt:
         print("Serveur arrêté.")

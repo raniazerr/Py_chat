@@ -24,7 +24,7 @@ def main():
                     print(ligne)
             print("Le serveur a fermé la connexion.")
     except (EOFError, KeyboardInterrupt):
-        print()  # Ctrl+D, Ctrl+Z ou Ctrl+C : on quitte proprement
+        print()  
     except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
         print("Le serveur a fermé la connexion.")
 
