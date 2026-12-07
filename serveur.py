@@ -23,6 +23,8 @@ def charger_conversation():
     db.execute("""CREATE TABLE IF NOT EXISTS conversation (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         ligne TEXT NOT NULL)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS utilisateurs (
+        pseudo TEXT PRIMARY KEY)""")
     db.commit()
     lignes = [ligne for (ligne,) in db.execute("SELECT ligne FROM conversation ORDER BY id")]
     db.close()
@@ -39,6 +41,21 @@ def ajouter(ligne):
         db.commit()
         db.close()
     print(ligne)
+
+
+def enregistrer_utilisateur(pseudo):
+    """Crée l'utilisateur s'il est inconnu. Renvoie True si c'est un nouveau."""
+    with verrou:
+        db = sqlite3.connect(BASE)
+        curseur = db.execute("INSERT OR IGNORE INTO utilisateurs (pseudo) VALUES (?)", (pseudo,))
+        db.commit()
+        db.close()
+    return curseur.rowcount == 1
+
+
+def pseudo_valide(pseudo):
+    """1 à 20 caractères, sans espace."""
+    return 1 <= len(pseudo) <= 20 and not any(c.isspace() for c in pseudo)
 
 
 def envoyer(conn, *lignes):
@@ -62,8 +79,8 @@ def demander_pseudo(conn, lignes):
         if reponse is None:
             return None
         pseudo = reponse.strip()
-        if not pseudo:
-            envoyer(conn, "Pseudo invalide.", INVITE_PSEUDO)
+        if not pseudo_valide(pseudo):
+            envoyer(conn, "Pseudo invalide : 1 à 20 caractères, sans espace.", INVITE_PSEUDO)
             continue
         with verrou:
             if pseudo not in connectes:
@@ -87,8 +104,12 @@ def gerer_client(conn, adresse):
             pseudo = demander_pseudo(conn, lignes)
             if pseudo is None:
                 return
+            if enregistrer_utilisateur(pseudo):
+                envoyer(conn, f"Bienvenue {pseudo}, votre compte est créé !")
+            else:
+                envoyer(conn, f"Content de vous revoir {pseudo} !")
             ajouter(f"*** {pseudo} s'est connecté(e)")
-            envoyer(conn, f"Bienvenue {pseudo} !", MENU)
+            envoyer(conn, MENU)
 
             while True:
                 choix = lire(lignes)
